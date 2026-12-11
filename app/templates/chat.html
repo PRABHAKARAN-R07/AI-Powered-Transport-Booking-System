@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SRK Transport — AI Transport Assistant</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --accent: #f59e0b;
+      --accent-dark: #d97706;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --user-bg: #1d4ed8;
+      --bot-bg: #0f172a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+    }
+    .container {
+      width: 100%;
+      max-width: 860px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      height: calc(100vh - 40px);
+    }
+    header {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      color: var(--accent);
+    }
+    header p {
+      margin: 2px 0 0;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .badge {
+      font-size: 0.75rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+    .quick-prompts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .quick-btn {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .quick-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .chat-box {
+      flex: 1;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .msg {
+      max-width: 82%;
+      padding: 11px 14px;
+      border-radius: 10px;
+      line-height: 1.45;
+      font-size: 0.94rem;
+      white-space: pre-wrap;
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: var(--user-bg);
+    }
+    .msg.bot {
+      align-self: flex-start;
+      background: var(--bot-bg);
+      border: 1px solid var(--border);
+    }
+    .sources {
+      margin-top: 8px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+    form {
+      display: flex;
+      gap: 10px;
+    }
+    input[type="text"] {
+      flex: 1;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
+    }
+    input[type="text"]:focus {
+      border-color: var(--accent);
+    }
+    button[type="submit"] {
+      padding: 0 20px;
+      border: none;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #0f172a;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button[type="submit"]:hover {
+      background: var(--accent-dark);
+    }
+    button[disabled] {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>SRK Transport — AI Transport Assistant</h1>
+        <p>Tamil Nadu Goods Transport • Sample rates only; final price confirmed by our team</p>
+      </div>
+      <span class="badge">RAG + Route Pricing + Voice</span>
+      <div style="display:flex; gap:8px;">
+        <a href="/" style="color:var(--accent);text-decoration:none;font-size:0.82rem;padding:5px 10px;border:1px solid var(--accent);border-radius:8px;">Chat</a>
+        <a href="/voice" style="color:var(--text);text-decoration:none;font-size:0.82rem;padding:5px 10px;border:1px solid var(--border);border-radius:8px;">Voice Simulator</a>
+        <a href="/admin" style="color:var(--text);text-decoration:none;font-size:0.82rem;padding:5px 10px;border:1px solid var(--border);border-radius:8px;">Admin</a>
+      </div>
+    </header>
+
+    <div class="quick-prompts">
+      <button class="quick-btn" data-q="I want to transport 10 tons of garments from Coimbatore to Chennai">10T Garments: Coimbatore → Chennai</button>
+      <button class="quick-btn" data-q="What is the per km rate and minimum charge for a 10-Ton Truck?">10-Ton Truck rate</button>
+      <button class="quick-btn" data-q="Which cities in Tamil Nadu do you serve?">Service locations</button>
+      <button class="quick-btn" data-q="What goods are restricted or prohibited?">Restricted goods</button>
+      <button class="quick-btn" data-q="Can you transport 5 tons from Chennai to Kanpur?">Out-of-service route</button>
+    </div>
+
+    <div id="chatBox" class="chat-box">
+      <div class="msg bot">Vanakkam! I am the SRK Transport AI assistant. Ask me about our vehicle capacities, Tamil Nadu service cities, sample rates, or loading/toll/restricted goods policies.</div>
+    </div>
+
+    <form id="chatForm">
+      <input id="msgInput" type="text" placeholder="Ask about rates, vehicle capacities, service locations, or policies..." autocomplete="off" required />
+      <button id="sendBtn" type="submit">Send</button>
+    </form>
+  </div>
+
+  <script>
+    const chatBox = document.getElementById('chatBox');
+    const chatForm = document.getElementById('chatForm');
+    const msgInput = document.getElementById('msgInput');
+    const sendBtn = document.getElementById('sendBtn');
+
+    function appendMessage(text, role, sources = []) {
+      const div = document.createElement('div');
+      div.className = `msg ${role}`;
+      div.textContent = text;
+      if (sources && sources.length > 0) {
+        const srcDiv = document.createElement('div');
+        srcDiv.className = 'sources';
+        const unique = [...new Set(sources.map(s => `${s.source} (${s.section})`))];
+        srcDiv.textContent = 'Sources: ' + unique.join(' • ');
+        div.appendChild(srcDiv);
+      }
+      chatBox.appendChild(div);
+      chatBox.scrollTop = chatBox.scrollHeight;
+      return div;
+    }
+
+    async function sendMessage(text) {
+      appendMessage(text, 'user');
+      msgInput.value = '';
+      sendBtn.disabled = true;
+      const pending = appendMessage('Checking company documents...', 'bot');
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: text })
+        });
+        const data = await res.json();
+        pending.remove();
+        if (!res.ok) {
+          appendMessage(data.detail || 'Sorry, something went wrong.', 'bot');
+        } else {
+          let reply = data.answer;
+          if (data.distance_result && data.price_result) {
+            reply += `\n\n[Tool Quote Summary] Distance: ${data.distance_result.distance_km} km (${data.distance_result.duration_text}) | Vehicle: ${data.price_result.vehicle_type} | Approx. Total: Rs ${data.price_result.total_approximate_price.toLocaleString('en-IN')}`;
+          }
+          appendMessage(reply, 'bot', data.sources || []);
+        }
+      } catch (err) {
+        pending.remove();
+        appendMessage('Network error while contacting server.', 'bot');
+      } finally {
+        sendBtn.disabled = false;
+        msgInput.focus();
+      }
+    }
+
+    chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = msgInput.value.trim();
+      if (text) sendMessage(text);
+    });
+
+    document.querySelectorAll('.quick-btn').forEach(btn => {
+      btn.addEventListener('click', () => sendMessage(btn.dataset.q));
+    });
+  </script>
+</body>
+</html>

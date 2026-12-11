@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Phone Voice Call Simulator | SRK Transport</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --accent: #f59e0b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --green: #16a34a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+    }
+    .container {
+      width: 100%;
+      max-width: 860px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      height: calc(100vh - 40px);
+    }
+    header {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    header h1 { margin: 0; font-size: 1.15rem; color: var(--accent); }
+    nav { display: flex; gap: 10px; }
+    nav a {
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.85rem;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    nav a:hover, nav a.active { border-color: var(--accent); color: var(--accent); }
+    .controls {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .controls input {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+    }
+    .btn {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: none;
+      background: var(--accent);
+      color: #0f172a;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn.green { background: var(--green); color: #fff; }
+    .call-log {
+      flex: 1;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .msg {
+      max-width: 82%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      line-height: 1.45;
+      font-size: 0.94rem;
+    }
+    .msg.caller { align-self: flex-end; background: #1d4ed8; }
+    .msg.agent { align-self: flex-start; background: var(--bg); border: 1px solid var(--border); }
+    .slot-bar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    form { display: flex; gap: 10px; }
+    form input {
+      flex: 1;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>SRK Transport — Phone Voice Agent (Indian English)</h1>
+        <div style="font-size: 0.82rem; color: var(--muted);">Twilio-compatible inbound call simulator with en-IN TTS & Groq Whisper STT</div>
+      </div>
+      <nav>
+        <a href="/">Chat & Quote</a>
+        <a href="/voice" class="active">Voice Call Simulator</a>
+        <a href="/admin">Admin</a>
+      </nav>
+    </header>
+
+    <div class="controls">
+      <input id="phoneInput" type="text" value="+919876543210" placeholder="Caller phone" />
+      <button id="startCallBtn" class="btn green">Start Inbound Call</button>
+      <button id="micBtn" class="btn" disabled>Hold/Click to Speak (Audio)</button>
+      <label style="font-size:0.82rem; color: var(--muted);">
+        <input id="ttsToggle" type="checkbox" checked /> Play en-IN Voice
+      </label>
+    </div>
+
+    <div id="slotBar" class="slot-bar">Status: Not started. Click "Start Inbound Call" to begin.</div>
+    <div id="callLog" class="call-log"></div>
+    <audio id="audioPlayer" hidden></audio>
+
+    <form id="turnForm">
+      <input id="speechInput" type="text" placeholder="Type caller response (e.g., Coimbatore)..." disabled />
+      <button id="sendTurnBtn" class="btn" type="submit" disabled>Speak / Send</button>
+    </form>
+  </div>
+
+  <script>
+    let callSid = null;
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let recording = false;
+
+    const callLog = document.getElementById('callLog');
+    const slotBar = document.getElementById('slotBar');
+    const speechInput = document.getElementById('speechInput');
+    const sendTurnBtn = document.getElementById('sendTurnBtn');
+    const micBtn = document.getElementById('micBtn');
+    const ttsToggle = document.getElementById('ttsToggle');
+    const audioPlayer = document.getElementById('audioPlayer');
+
+    function addLine(text, role) {
+      const div = document.createElement('div');
+      div.className = `msg ${role}`;
+      div.textContent = text;
+      callLog.appendChild(div);
+      callLog.scrollTop = callLog.scrollHeight;
+    }
+
+    function playReply(text, audioUrl) {
+      if (!ttsToggle.checked) return;
+      if (audioUrl) {
+        audioPlayer.src = audioUrl;
+        audioPlayer.play().catch(() => {});
+      } else if ('speechSynthesis' in window) {
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'en-IN';
+        window.speechSynthesis.speak(utter);
+      }
+    }
+
+    function updateSlots(data) {
+      const s = data.session ? data.session.slots : {};
+      const parts = [
+        `Pickup: ${s.pickup_location || '?'}`,
+        `Delivery: ${s.delivery_location || '?'}`,
+        `Goods: ${s.goods_type || '?'}`,
+        `Weight: ${s.weight_tons || '?'} T`,
+        `Vehicle: ${s.vehicle_type || '?'}`,
+        `Date: ${s.preferred_pickup_date || '?'}`,
+      ];
+      if (data.booking_record) {
+        parts.push(`Saved: ${data.booking_record.reference_code} (${data.booking_record.status})`);
+      }
+      slotBar.textContent = parts.join(' | ');
+      if (data.hangup) {
+        speechInput.disabled = true;
+        sendTurnBtn.disabled = true;
+        micBtn.disabled = true;
+      }
+    }
+
+    document.getElementById('startCallBtn').addEventListener('click', async () => {
+      callLog.innerHTML = '';
+      const phone = document.getElementById('phoneInput').value.trim();
+      const res = await fetch('/api/voice/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ customer_phone: phone })
+      });
+      const data = await res.json();
+      callSid = data.call_sid;
+      addLine(data.reply_text, 'agent');
+      playReply(data.reply_text, data.audio_url);
+      updateSlots(data);
+      speechInput.disabled = false;
+      sendTurnBtn.disabled = false;
+      micBtn.disabled = false;
+      speechInput.focus();
+    });
+
+    document.getElementById('turnForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = speechInput.value.trim();
+      if (!text || !callSid) return;
+      addLine(text, 'caller');
+      speechInput.value = '';
+      const res = await fetch('/api/voice/turn', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ call_sid: callSid, utterance: text })
+      });
+      const data = await res.json();
+      addLine(data.reply_text, 'agent');
+      playReply(data.reply_text, data.audio_url);
+      updateSlots(data);
+    });
+
+    micBtn.addEventListener('click', async () => {
+      if (!callSid) return;
+      if (!recording) {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaRecorder = new MediaRecorder(stream);
+        audioChunks = [];
+        mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+        mediaRecorder.onstop = async () => {
+          const blob = new Blob(audioChunks, { type: 'audio/webm' });
+          const fd = new FormData();
+          fd.append('call_sid', callSid);
+          fd.append('audio', blob, 'speech.webm');
+          const res = await fetch('/api/voice/audio', { method: 'POST', body: fd });
+          const data = await res.json();
+          if (res.ok) {
+            addLine(data.transcript, 'caller');
+            addLine(data.reply_text, 'agent');
+            playReply(data.reply_text, data.audio_url);
+            updateSlots(data);
+          } else {
+            addLine(data.detail || 'Audio transcription failed.', 'agent');
+          }
+        };
+        mediaRecorder.start();
+        recording = true;
+        micBtn.textContent = 'Stop Recording';
+      } else {
+        mediaRecorder.stop();
+        recording = false;
+        micBtn.textContent = 'Hold/Click to Speak (Audio)';
+      }
+    });
+  </script>
+</body>
+</html>

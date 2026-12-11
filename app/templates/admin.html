@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin — Booking Requests & Enquiries | SRK Transport</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --accent: #f59e0b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --green: #16a34a;
+      --red: #dc2626;
+      --yellow: #d97706;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+    .container { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    header {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 1.15rem; color: var(--accent); }
+    nav { display: flex; gap: 10px; }
+    nav a {
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.85rem;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    nav a:hover, nav a.active { border-color: var(--accent); color: var(--accent); }
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .filters { display: flex; gap: 8px; flex-wrap: wrap; }
+    .filter-btn, .refresh-btn {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    .filter-btn.active { border-color: var(--accent); color: var(--accent); }
+    .table-wrap {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 11px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; }
+    .pill {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: capitalize;
+    }
+    .pill.pending { background: rgba(217, 119, 6, 0.2); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.4); }
+    .pill.approved { background: rgba(22, 163, 74, 0.2); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.4); }
+    .pill.rejected { background: rgba(220, 38, 38, 0.2); color: #f87171; border: 1px solid rgba(248, 113, 113, 0.4); }
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .btn-approve, .btn-reject {
+      border: none;
+      border-radius: 6px;
+      padding: 5px 10px;
+      color: #fff;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-approve { background: var(--green); }
+    .btn-reject { background: var(--red); }
+    .empty { padding: 28px; text-align: center; color: var(--muted); }
+    .muted { color: var(--muted); font-size: 0.78rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>SRK Transport — Admin Enquiry & Booking Review</h1>
+        <div class="muted">Review pending transport enquiries, manual quotes, and out-of-service callbacks</div>
+      </div>
+      <nav>
+        <a href="/">Chat & Quote</a>
+        <a href="/voice">Voice Call Simulator</a>
+        <a href="/admin" class="active">Admin</a>
+      </nav>
+    </header>
+
+    <div class="toolbar">
+      <div class="filters">
+        <button class="filter-btn active" data-status="">All</button>
+        <button class="filter-btn" data-status="pending approval">Pending Approval</button>
+        <button class="filter-btn" data-status="approved">Approved</button>
+        <button class="filter-btn" data-status="rejected">Rejected</button>
+      </div>
+      <button id="refreshBtn" class="refresh-btn">Refresh</button>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Ref</th>
+            <th>Route & Date</th>
+            <th>Cargo & Vehicle</th>
+            <th>Distance / Approx Price</th>
+            <th>Phone & Notes</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="bookingsBody">
+          <tr><td colspan="7" class="empty">Loading enquiries...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    let currentFilter = '';
+    const tbody = document.getElementById('bookingsBody');
+
+    function statusClass(s) {
+      if (s === 'approved') return 'approved';
+      if (s === 'rejected') return 'rejected';
+      return 'pending';
+    }
+
+    async function loadBookings() {
+      const url = currentFilter ? `/api/bookings?status=${encodeURIComponent(currentFilter)}` : '/api/bookings';
+      const res = await fetch(url);
+      const data = await res.json();
+      const items = data.bookings || [];
+      if (items.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="empty">No booking requests or enquiries found.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = '';
+      for (const b of items) {
+        const tr = document.createElement('tr');
+        const distText = b.distance_km ? `${b.distance_km} km (${b.duration_text || ''})` : '-';
+        const priceText = b.approx_price_inr ? `Rs ${Number(b.approx_price_inr).toLocaleString('en-IN')} (approx)` : '-';
+        tr.innerHTML = `
+          <td><strong>${b.reference_code}</strong><div class="muted">${b.enquiry_type}</div></td>
+          <td><strong>${b.pickup_location || '-'}</strong> → <strong>${b.delivery_location || '-'}</strong><div class="muted">Pickup: ${b.preferred_pickup_date || '-'}</div></td>
+          <td>${b.goods_type || '-'} (${b.weight_tons || '-'} T)<div class="muted">${b.vehicle_type || 'Manual / Callback'}</div></td>
+          <td>${distText}<div class="muted">${priceText}</div></td>
+          <td>${b.customer_phone || 'Web Simulator'}<div class="muted">${b.notes || b.admin_notes || ''}</div></td>
+          <td><span class="pill ${statusClass(b.status)}">${b.status}</span></td>
+          <td class="actions">
+            <button class="btn-approve" data-id="${b.id}" data-action="approve">Approve</button>
+            <button class="btn-reject" data-id="${b.id}" data-action="reject">Reject</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      }
+
+      tbody.querySelectorAll('button[data-action]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.id;
+          const action = btn.dataset.action;
+          const note = prompt(`Optional admin note for ${action}:`, '') || '';
+          await fetch(`/api/bookings/${id}/${action}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ admin_notes: note })
+          });
+          await loadBookings();
+        });
+      });
+    }
+
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFilter = btn.dataset.status;
+        loadBookings();
+      });
+    });
+    document.getElementById('refreshBtn').addEventListener('click', loadBookings);
+    loadBookings();
+  </script>
+</body>
+</html>
